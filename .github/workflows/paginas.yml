@@ -58,7 +58,19 @@ jobs:
           private-key: ${{ secrets.PAGINAS_APP_LLAVE }}
           owner: ${{ github.repository_owner }}
           permission-administration: write
-      - name: Borrar el repositorio y con él la página
+      - name: Apagar la página ANTES de borrar el repositorio
+        # Borrar el repositorio no apaga la página al instante: la dirección sigue contestando mientras GitHub suelta
+        # el sitio. Para la persona, borrar es que desaparezca, así que primero se apaga Pages y después se borra.
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          DUENO: ${{ github.repository_owner }}
+          REPO: ${{ github.event.client_payload.repo }}
+        run: |
+          set -euo pipefail
+          case "$REPO" in pagina-*|tienda-*) ;; *) echo "nombre de repositorio no permitido"; exit 1 ;; esac
+          echo "Apagando la página de $REPO"
+          gh api -X DELETE "repos/$DUENO/$REPO/pages" || echo "la página ya estaba apagada"
+      - name: Borrar el repositorio
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           DUENO: ${{ github.repository_owner }}
@@ -67,3 +79,23 @@ jobs:
           set -euo pipefail
           case "$REPO" in pagina-*|tienda-*) ;; *) echo "nombre de repositorio no permitido"; exit 1 ;; esac
           gh api -X DELETE "repos/$DUENO/$REPO" || true
+      - name: Comprobar que la dirección ya no responde
+        # Se prueba unas cuantas veces: si todavía contesta, queda escrito en el flujo para que se sepa, y la app le
+        # dice a la persona que puede tardar unos minutos.
+        env:
+          DUENO: ${{ github.repository_owner }}
+          REPO: ${{ github.event.client_payload.repo }}
+        run: |
+          set -uo pipefail
+          URL="https://$(echo "$DUENO" | tr '[:upper:]' '[:lower:]').github.io/$REPO/"
+          for intento in 1 2 3 4 5 6; do
+            CODIGO=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$URL" || echo "000")
+            echo "intento $intento: $URL responde $CODIGO"
+            if [ "$CODIGO" = "404" ] || [ "$CODIGO" = "000" ]; then
+              echo "la página ya no responde"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "AVISO: la página todavía responde; GitHub tarda en soltarla. Se le dice a la persona en la app."
+          exit 0
