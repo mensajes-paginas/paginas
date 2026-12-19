@@ -35,7 +35,8 @@ jobs:
           PERSONA: ${{ github.event.client_payload.persona }}
         run: |
           set -euo pipefail
-          case "$REPO" in pagina-*) ;; *) echo "nombre de repositorio no permitido"; exit 1 ;; esac
+          # Dos clases de página: la de la persona (`pagina-`) y la del negocio (`tienda-`). El prefijo es el tipo.
+          case "$REPO" in pagina-*|tienda-*) ;; *) echo "nombre de repositorio no permitido"; exit 1 ;; esac
           # 1. el repositorio, con un primer archivo para que Pages tenga qué servir
           echo '{"name":"'"$REPO"'","private":false,"auto_init":true,"description":"Pagina de '"$PERSONA"'"}' \
             | gh api -X POST "orgs/$DUENO/repos" --input -
@@ -64,5 +65,5 @@ jobs:
           REPO: ${{ github.event.client_payload.repo }}
         run: |
           set -euo pipefail
-          case "$REPO" in pagina-*) ;; *) echo "nombre de repositorio no permitido"; exit 1 ;; esac
+          case "$REPO" in pagina-*|tienda-*) ;; *) echo "nombre de repositorio no permitido"; exit 1 ;; esac
           gh api -X DELETE "repos/$DUENO/$REPO" || true
