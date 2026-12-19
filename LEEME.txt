@@ -1,0 +1,32 @@
+El flujo de las páginas de otras personas
+=========================================
+
+Qué es
+------
+Cuando alguien pide su página, la app de Sam no crea nada: dispara este flujo. El flujo, con la llave de la App
+guardada como secreto de GitHub (nunca en un teléfono), saca un token que dura una hora y hace el trabajo: crea el
+repositorio de esa persona, le pone su llave de despliegue y prende la página.
+
+Cuando la persona pide borrar la suya, la app de Sam dispara el mismo flujo con la orden de baja, y el flujo borra el
+repositorio. Con él se va la página: no queda nada publicado.
+
+Qué hace falta para que ande (esto lo tiene que hacer Sam, una vez)
+------------------------------------------------------------------
+1. Una organización gratis en GitHub (por ejemplo `mensajes-paginas`).
+2. Un repositorio dentro de ella para este flujo (por ejemplo `paginas`), con este archivo en
+   `.github/workflows/paginas.yml`.
+3. Una GitHub App con permiso de Administración, Pages y Contenidos, instalada en la organización.
+4. Dos secretos en ese repositorio: `PAGINAS_APP_ID` y `PAGINAS_APP_LLAVE` (la llave privada de la App).
+5. Que la App de la app (la del actualizador) pueda escribir en ese repositorio `paginas`, que es lo único que
+   necesita para disparar el flujo.
+
+Qué NO hace
+-----------
+- No guarda ninguna llave de administración en el teléfono de nadie.
+- No deja que la persona toque nada de GitHub: su app solo empuja a su repositorio con su llave.
+- No toca la cuenta personal de Sam: todo vive en la organización.
+
+Cómo se comprueba
+-----------------
+La app dispara el alta y después pregunta si el repositorio ya existe (`GET /repos/{dueno}/{repo}`): en cuanto
+responde 200, la página está montada y la persona puede publicar. Para la baja, espera el 404.
