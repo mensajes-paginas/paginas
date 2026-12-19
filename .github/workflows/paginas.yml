@@ -1,0 +1,68 @@
+# El flujo que monta y desmonta la página de otra persona.
+#
+# Va en un repositorio de la organización de Sam (por ejemplo `paginas`), en `.github/workflows/paginas.yml`.
+# La llave de administración NO está en ningún teléfono: vive en los secretos de este repositorio, y este flujo la usa
+# para sacar un token de instalación que dura una hora.
+#
+# Lo dispara la app de Sam con POST /repos/{dueno}/{este-repo}/dispatches, que es lo único que su token puede hacer.
+name: paginas
+on:
+  repository_dispatch:
+    types: [pagina-alta, pagina-baja]
+permissions:
+  contents: read
+jobs:
+  alta:
+    if: github.event.action == 'pagina-alta'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Token corto de la App
+        id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.PAGINAS_APP_ID }}
+          private-key: ${{ secrets.PAGINAS_APP_LLAVE }}
+          owner: ${{ github.repository_owner }}
+          permission-administration: write
+          permission-pages: write
+          permission-contents: write
+      - name: Crear el repositorio, su llave y su página
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          DUENO: ${{ github.repository_owner }}
+          REPO: ${{ github.event.client_payload.repo }}
+          LLAVE: ${{ github.event.client_payload.llave }}
+          PERSONA: ${{ github.event.client_payload.persona }}
+        run: |
+          set -euo pipefail
+          case "$REPO" in pagina-*) ;; *) echo "nombre de repositorio no permitido"; exit 1 ;; esac
+          # 1. el repositorio, con un primer archivo para que Pages tenga qué servir
+          echo '{"name":"'"$REPO"'","private":false,"auto_init":true,"description":"Pagina de '"$PERSONA"'"}' \
+            | gh api -X POST "orgs/$DUENO/repos" --input -
+          # 2. la llave de despliegue de esa persona: abre ese repositorio y nada más
+          printf '%s' "{\"title\":\"Mensajes\",\"key\":\"$LLAVE\",\"read_only\":false}" \
+            | gh api -X POST "repos/$DUENO/$REPO/keys" --input -
+          # 3. la página, sirviendo la rama principal
+          printf '%s' '{"source":{"branch":"main","path":"/"}}' \
+            | gh api -X POST "repos/$DUENO/$REPO/pages" --input -
+  baja:
+    if: github.event.action == 'pagina-baja'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Token corto de la App
+        id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.PAGINAS_APP_ID }}
+          private-key: ${{ secrets.PAGINAS_APP_LLAVE }}
+          owner: ${{ github.repository_owner }}
+          permission-administration: write
+      - name: Borrar el repositorio y con él la página
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          DUENO: ${{ github.repository_owner }}
+          REPO: ${{ github.event.client_payload.repo }}
+        run: |
+          set -euo pipefail
+          case "$REPO" in pagina-*) ;; *) echo "nombre de repositorio no permitido"; exit 1 ;; esac
+          gh api -X DELETE "repos/$DUENO/$REPO" || true
